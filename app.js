@@ -1,6 +1,6 @@
 /* GS VCT — Reporte de novedades Vínculo Cliente – Transformador (PWA offline). Desarrollado por Heidi Díaz */
 'use strict';
-const VER = '1.12.0';
+const VER = '1.13.1';
 const normCd = v => { const x = String(v || '').toUpperCase().replace(/\s+/g, ''); if (!x) return ''; if (/TR\d+$/.test(x)) return x; if (/T(R)?$/.test(x)) return x.replace(/T(R)?$/, 'TR1'); if (/T(\d+)$/.test(x)) return x.replace(/T(\d+)$/, 'TR$1'); if (/^[A-Z]?\d+$/.test(x)) return x + 'TR1'; return x; };
 const PLACA_NO = 'LA PLACA NO CORRESPONDE CON EL ROTULO DE LA OT';
 const OT_LEN = 10;
@@ -43,7 +43,7 @@ const HZ_CD = ['Sin hallazgos', 'Aislador o boquilla del transformador fisurado,
 const PLACAS = ['LA PLACA CORRESPONDE CON EL ROTULO DE LA OT', 'LA PLACA NO CORRESPONDE CON EL ROTULO DE LA OT', 'NO TIENE PLACA VISIBLE'];
 const OTRA = 'OTRA (ESCRIBIR)', SINMED = 'SIN MEDIDOR', HOTRO = 'OTRO (DESCRIBIR EN OBSERVACIÓN)';
 const LECT_BAJA = 'Lectura menor a la última registrada', SIN_SIS = 'Medidor no registrado en sistema';
-const HALLAZGOS = ['Sin hallazgo', LECT_BAJA, SIN_SIS, 'Acometida en mal estado (pérdida técnica)', 'Uso diferente al contratado', 'Cliente mal vinculado', 'Cliente no ubicado / dirección no corresponde', 'Servicio directo (sin medidor)', 'Servicio directo (con medidor)', 'Empalmes o conexiones flojas / sulfatadas', 'Medidor con lectura inconsistente', 'Medidor no registra', 'Display apagado', 'Medidor manipulado o alterado', 'Medidor no corresponde a la cuenta (cruce)', 'Medidor sin sellos / sellos violados', 'Sin acceso a la medida', 'Predio desocupado o demolido', 'Puente o bypass en la medida', 'Servicio suspendido con energía'];
+const HALLAZGOS = ['Sin hallazgo', LECT_BAJA, SIN_SIS, 'Acometida en mal estado (pérdida técnica)', 'Serie de medidor en ficha no coincide con la encontrada en terreno', 'Uso diferente al contratado', 'Cliente mal vinculado', 'Cliente no ubicado / dirección no corresponde', 'Servicio directo (sin medidor)', 'Servicio directo (con medidor)', 'Empalmes o conexiones flojas / sulfatadas', 'Medidor con lectura inconsistente', 'Medidor no registra', 'Display apagado', 'Medidor manipulado o alterado', 'Medidor no corresponde a la cuenta (cruce)', 'Medidor sin sellos / sellos violados', 'Sin acceso a la medida', 'Predio desocupado o demolido', 'Puente o bypass en la medida', 'Servicio suspendido con energía'];
 const MATERIALES = ['NO PERDURABLE', 'PERDURABLE'];
 const HALLAZGOS_UNC = ['Predio con servicio directo monofásico', 'Predio con servicio directo bifásico', 'Predio con servicio directo trifásico', 'Sin instalación externa', 'Instalación externa no conforme', 'Instalación externa cumple norma técnica', 'Se requiere redes para suministrar a UNC', 'Predio habitable sin servicio directo'];
 // Marcas: las que trae la ficha del Excel (CLIENTES.marca_medidor) + las que se escriban con "OTRA"
@@ -294,7 +294,7 @@ function viewLista(cd) {
     <div id="lst">${listHTML(cd)}</div>${FOOT}`;
 }
 function hav(a, b) { const R = 6371000, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r, h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
-function listHTML(cd) {
+function listItems(cd) {
   const s = stats(cd), q = S.q.trim().toLowerCase(), items = [];
   cd.ficha.forEach((f, i) => items.push({ f, i, r: s.reg.get(i) }));
   cd.registros.forEach(r => { if (r.tipo === 'UNC' || matchFicha(cd, r).i == null) items.push({ r, extra: true }); });
@@ -305,6 +305,16 @@ function listHTML(cd) {
     if (S.flt === 'todos' && !it.extra && it.r) return false; if (S.flt === 'pend' && (it.extra || it.r)) return false; if (S.flt === 'reg' && !it.r) return false; if (S.flt === 'fuera' && !it.extra) return false;
     if (!q) return true; const x = it.f || it.r; return [x.servicio, x.cuenta, x.medidor, x.direccion, it.r && it.r.direccion].some(v => String(v || '').toLowerCase().includes(q));
   });
+  return out;
+}
+function sigPend(cd, key) {
+  const out = listItems(cd), p = out.findIndex(it => (it.extra ? 'r' + it.r.id : 'f' + it.i) === key);
+  if (p < 0) return null;
+  for (let k = p + 1; k < out.length; k++) if (!out[k].extra && !out[k].r) return 'f' + out[k].i;
+  return null;
+}
+function listHTML(cd) {
+  const out = listItems(cd);
   if (!out.length) return '<div class="note">No hay resultados.</div>';
   return out.slice(0, 400).map(it => {
     const x = it.f || it.r, c = it.r ? clasif(cd, it.r) : null;
@@ -595,9 +605,12 @@ async function guardar() {
   if (errs.length) return toast('Pendiente: ' + errs[0]);
   const marca = unc ? '' : marcaFinal(f); if (marca && f.marca === OTRA && !marcasList().includes(marca)) { (cfg.marcasExtra = cfg.marcasExtra || []).push(marca); await saveCfg(); }
   const rec = { id: f.id || uid(), tipo: f.tipo, servicio: unc || f.sinSis ? '' : f.servicio.trim(), cuenta: unc || f.sinSis ? '' : f.cuenta.trim(), sinSis: !unc && !!f.sinSis, medidor: unc || f.marca === SINMED ? '' : f.medidor.trim(), marca: unc ? '' : marca, lectura: unc || f.marca === SINMED ? null : num(f.lectura), actividad: f.actividad, material: unc ? f.material : '', pertenece: unc ? true : f.pertenece, hallazgos: [...f.hallazgos], hallazgo: f.hallazgos.join(' / '), lectBaja: !!(!unc && f.marca !== SINMED && m.i != null && cd.ficha[m.i].ultimaLectura != null && num(f.lectura) != null && num(f.lectura) < cd.ficha[m.i].ultimaLectura), obs: f.obs.trim().toUpperCase(), direccion: f.direccion.trim().toUpperCase(), lat: unc ? f.lat : null, lon: unc ? f.lon : null, prec: unc ? f.prec : null,  cdReal: !unc && f.pertenece === false ? normCd(f.cdReal) : '', capReal: !unc && f.pertenece === false ? f.capReal : '', otReal: !unc && f.pertenece === false ? f.otReal.trim().toUpperCase() : '', tecnico: f.tecnico || cfg.usuario, fecha: f.fecha || stamp(), creado: f.creado || new Date().toISOString(), editado: new Date().toISOString() };
+  const nxt = S.from === 'lista' && !unc && !f.id && m.i != null ? sigPend(cd, 'f' + m.i) : undefined;
   const i = cd.registros.findIndex(r => r.id === rec.id); if (i >= 0) cd.registros[i] = rec; else cd.registros.push(rec);
   await saveCD(cd);
+  if (nxt !== undefined) S.hl = nxt;
   toast('✓ Registro guardado'); const back = S.from; S.form = newForm(unc ? 'UNC' : 'CLIENTE'); S._autoI = null; S.from = 'reg'; S.tab = back === 'lista' ? 'lista' : back === 'regs' ? 'regs' : 'reg'; render();
+  if (nxt) requestAnimationFrame(() => { const el = document.querySelector('.it.sel'); if (el) el.scrollIntoView({ block: 'center' }); });
 }
 function abrirFicha(i) {
   const cd = curCD(), fi = cd.ficha[i], ex = stats(cd).reg.get(i);
