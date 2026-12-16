@@ -1,6 +1,6 @@
 /* GS VCT — Reporte de novedades Vínculo Cliente – Transformador (PWA offline). Desarrollado por Heidi Díaz */
 'use strict';
-const VER = '1.13.1';
+const VER = '1.14.0';
 const normCd = v => { const x = String(v || '').toUpperCase().replace(/\s+/g, ''); if (!x) return ''; if (/TR\d+$/.test(x)) return x; if (/T(R)?$/.test(x)) return x.replace(/T(R)?$/, 'TR1'); if (/T(\d+)$/.test(x)) return x.replace(/T(\d+)$/, 'TR$1'); if (/^[A-Z]?\d+$/.test(x)) return x + 'TR1'; return x; };
 const PLACA_NO = 'LA PLACA NO CORRESPONDE CON EL ROTULO DE LA OT';
 const OT_LEN = 10;
@@ -39,11 +39,11 @@ const dbPutKV = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
 // ---------- configuración y catálogos ----------
 const ACTIVIDADES = ['RESIDENCIAL', 'COMERCIAL', 'INDUSTRIAL', 'OFICIAL', 'OTRO'];
 const KVA = ['5', '10', '15', '25', '30', '37.5', '45', '50', '75', '100', '112.5', '150', '225', '300'];
-const HZ_CD = ['Sin hallazgos', 'Aislador o boquilla del transformador fisurado, roto o desprendido', 'Borne o conexión con sobrecalentamiento', 'Conductor de puesta a tierra interrumpido o suelto', 'Cortacircuito o protección con daño visible', 'Cortacircuito sin portafusible', 'Cuba del transformador con corrosión visible', 'DPS en mal estado', 'Fuga visible de aceite del transformador', 'Portafusible en mal estado', 'Poste desaplomado (inclinación visible)', 'Puesta a tierra mal instalada o con conexión deficiente', 'Sin DPS', 'Sin sistema de puesta a tierra'];
+const HZ_CD = ['Sin hallazgos', 'Aislador o boquilla del transformador fisurado, roto o desprendido', 'Bajantes fuera de TC´s', 'Borne o conexión con sobrecalentamiento', 'Conductor de puesta a tierra interrumpido o suelto', 'Cortacircuito o protección con daño visible', 'Cortacircuito sin portafusible', 'Cuba del transformador con corrosión visible', 'DPS en mal estado', 'Fuga visible de aceite del transformador', 'Portafusible en mal estado', 'Poste desaplomado (inclinación visible)', 'Puesta a tierra mal instalada o con conexión deficiente', 'Sin DPS', 'Sin sistema de puesta a tierra'];
 const PLACAS = ['LA PLACA CORRESPONDE CON EL ROTULO DE LA OT', 'LA PLACA NO CORRESPONDE CON EL ROTULO DE LA OT', 'NO TIENE PLACA VISIBLE'];
 const OTRA = 'OTRA (ESCRIBIR)', SINMED = 'SIN MEDIDOR', HOTRO = 'OTRO (DESCRIBIR EN OBSERVACIÓN)';
 const LECT_BAJA = 'Lectura menor a la última registrada', SIN_SIS = 'Medidor no registrado en sistema';
-const HALLAZGOS = ['Sin hallazgo', LECT_BAJA, SIN_SIS, 'Acometida en mal estado (pérdida técnica)', 'Serie de medidor en ficha no coincide con la encontrada en terreno', 'Uso diferente al contratado', 'Cliente mal vinculado', 'Cliente no ubicado / dirección no corresponde', 'Servicio directo (sin medidor)', 'Servicio directo (con medidor)', 'Empalmes o conexiones flojas / sulfatadas', 'Medidor con lectura inconsistente', 'Medidor no registra', 'Display apagado', 'Medidor manipulado o alterado', 'Medidor no corresponde a la cuenta (cruce)', 'Medidor sin sellos / sellos violados', 'Sin acceso a la medida', 'Predio desocupado o demolido', 'Puente o bypass en la medida', 'Servicio suspendido con energía'];
+const HALLAZGOS = ['Sin hallazgo', LECT_BAJA, SIN_SIS, 'Acometida en mal estado (pérdida técnica)', 'Cliente ubicado fuera de zona de cobertura de contrato', 'Cuenta sin medidor asignado en ficha', 'Serie de medidor en ficha no coincide con la encontrada en terreno', 'Uso diferente al contratado', 'Cliente mal vinculado', 'Cliente no ubicado / dirección no corresponde', 'Servicio directo (sin medidor)', 'Servicio directo (con medidor)', 'Empalmes o conexiones flojas / sulfatadas', 'Medidor con lectura inconsistente', 'Medidor no registra', 'Display apagado', 'Medidor manipulado o alterado', 'Medidor no corresponde a la cuenta (cruce)', 'Medidor sin sellos / sellos violados', 'Sin acceso a la medida', 'Predio desocupado o demolido', 'Puente o bypass en la medida', 'Servicio suspendido con energía'];
 const MATERIALES = ['NO PERDURABLE', 'PERDURABLE'];
 const HALLAZGOS_UNC = ['Predio con servicio directo monofásico', 'Predio con servicio directo bifásico', 'Predio con servicio directo trifásico', 'Sin instalación externa', 'Instalación externa no conforme', 'Instalación externa cumple norma técnica', 'Se requiere redes para suministrar a UNC', 'Predio habitable sin servicio directo'];
 // Marcas: las que trae la ficha del Excel (CLIENTES.marca_medidor) + las que se escriban con "OTRA"
@@ -120,7 +120,7 @@ function buildCDs(wb) {
       return { servicio: rawId(o.nro_servicio), cuenta: rawId(o.nro_cuenta), direccion: String(o.direccion ?? '').trim(), medidor: rawId(o.nro_medidor), marca: String(o.marca_medidor ?? '').trim().toUpperCase(), periodoUlt: rawId(o.periodo_ultima_lectura), ultimaLectura: num(o.ultima_lectura), facturacion: String(o.facturacion ?? '').trim(), carga: num(o.carga_aforada), lat: co.lat, lon: co.lon, clase: String(o.clase_servicio ?? '').trim().toUpperCase(), cosecha: String(o.cosecha ?? '').trim(), cnr: String(o.cnr ?? '').trim(), reinc: num(o.reincidencias) || 0, imputada: num(o.energia_imputada) || 0, cons, raw: cl.cols.map(c => { const v = o.__raw[c.i]; return v == null || v === '' ? null : v; }) };
     });
     return {
-      id, creado: new Date().toISOString(), ot: '', placa: '', capacidad: '', hallazgosCD: [], setup: false, placaReal: '', exportadoEn: null,
+      id, creado: new Date().toISOString(), ot: '', placa: '', capacidad: '', hallazgosCD: [], obsCD: '', setup: false, placaReal: '', exportadoEn: null,
       meta: { circuito: String(b0.circuito ?? '').trim(), codCircuito: String(b0.cod_circuito ?? '').trim(), potencia: num(b0.potencia_kva), tipoRed: String(b0.tipo_red ?? '').trim(), direccion: String(b0.direccion ?? '').trim(), lat: c0.lat, lon: c0.lon, cantClientes: num(b0.cant_clientes), tecnologia: String(b0.tecnologia_macro ?? '').trim() },
       balances: b.map(o => ({ periodo: rawId(o.periodo), entradas: num(o.entradas), salidas: num(o.salidas), perdidas: num(o.perdidas), indice: num(o.indice) })),
       ficha, fichaCols, registros: []
@@ -159,15 +159,15 @@ function clasif(cd, r, m) {
 }
 
 // ---------- exportación: Excel con 3 tablas ----------
-const COLS = ['ID_REGISTRO', 'CD', 'OT', 'FECHA_HORA', 'TECNICO', 'TIPO_USUARIO', 'CLASIFICACION', 'NRO_SERVICIO', 'NRO_CUENTA', 'NRO_MEDIDOR', 'MARCA_MEDIDOR', 'LECTURA_ENERGIA_ACTIVA', 'CLASE_SERVICIO', 'MATERIAL_PREDIO', 'DIRECCION', 'LATITUD', 'LONGITUD', 'PRECISION_M', 'HALLAZGO_PERDIDAS', 'OBSERVACION', 'PLACA_TRANSFORMADOR', 'ROTULO_REAL', 'CAPACIDAD_KVA', 'HALLAZGOS_CD', 'CD_CORRECTO', 'KVA_CD_CORRECTO', 'OT_CD_CORRECTO', 'FICHA_MEDIDOR', 'FICHA_MARCA', 'DIFIERE_MEDIDOR', 'CLASE_USO', 'DIFIERE_CLASE'];
-const WIDTHS = [14, 11, 14, 19, 22, 13, 30, 14, 12, 14, 14, 12, 16, 16, 34, 12, 12, 10, 40, 40, 40, 16, 12, 50, 14, 12, 14, 14, 14, 10];
+const COLS = ['ID_REGISTRO', 'CD', 'OT', 'FECHA_HORA', 'TECNICO', 'TIPO_USUARIO', 'CLASIFICACION', 'NRO_SERVICIO', 'NRO_CUENTA', 'NRO_MEDIDOR', 'MARCA_MEDIDOR', 'LECTURA_ENERGIA_ACTIVA', 'CLASE_SERVICIO', 'MATERIAL_PREDIO', 'DIRECCION', 'LATITUD', 'LONGITUD', 'PRECISION_M', 'HALLAZGO_PERDIDAS', 'OBSERVACION', 'PLACA_TRANSFORMADOR', 'ROTULO_REAL', 'CAPACIDAD_KVA', 'HALLAZGOS_CD', 'OBSERVACIONES_CD', 'CD_CORRECTO', 'KVA_CD_CORRECTO', 'OT_CD_CORRECTO', 'FICHA_MEDIDOR', 'FICHA_MARCA', 'DIFIERE_MEDIDOR', 'CLASE_USO', 'DIFIERE_CLASE'];
+const WIDTHS = [14, 11, 14, 19, 22, 13, 30, 14, 12, 14, 14, 12, 16, 16, 34, 12, 12, 10, 40, 40, 40, 16, 12, 50, 40, 14, 12, 14, 14, 14, 10];
 function buildSheets(cd) {
   const rows = { 1: [], 2: [], 3: [], 4: [] };
   [...cd.registros].sort((a, b) => a.creado.localeCompare(b.creado)).forEach(r => {
     const m = r.tipo === 'CLIENTE' ? matchFicha(cd, r) : { i: null }, c0 = clasif(cd, r, m); if (c0 == null) return; const c = c0 === 0 ? 2 : c0 === 3 ? (r.tipo === 'UNC' ? 3 : 4) : c0;
     const f = m.i != null ? cd.ficha[m.i] : null;
     const dif = f && f.medidor && r.medidor && idn(f.medidor) !== idn(r.medidor) ? 'SI' : (f ? 'NO' : '');
-    rows[c].push([r.id, cd.id, cd.ot || '', r.fecha || '', r.tecnico || '', r.tipo === 'UNC' ? 'UNC' : 'CLIENTE', r.tipo === 'UNC' ? 'USUARIO NO CLIENTE (UNC)' : CL[c0].t, r.servicio || '', r.cuenta || '', r.medidor || '', r.marca || '', num(r.lectura), f ? f.clase || '' : r.actividad || '', r.tipo === 'UNC' ? r.material || '' : '', r.direccion || (f ? f.direccion : ''), r.lat, r.lon, r.prec == null ? null : Math.round(r.prec * 10) / 10, hzList(r).join(' / ') || r.hallazgo || '', r.obs || '', cd.placa || '', cd.placa === PLACA_NO ? cd.placaReal || '' : '', cd.capacidad || '', (cd.hallazgosCD || []).join(' / '), c === 2 ? r.cdReal || '' : '', c === 2 ? r.capReal || '' : '', c === 2 ? r.otReal || '' : '', f ? f.medidor : '', f ? f.marca : '', dif, f ? r.actividad || '' : '', f && f.clase && r.actividad ? (f.clase === r.actividad ? 'NO' : 'SI') : '']);
+    rows[c].push([r.id, cd.id, cd.ot || '', r.fecha || '', r.tecnico || '', r.tipo === 'UNC' ? 'UNC' : 'CLIENTE', r.tipo === 'UNC' ? 'USUARIO NO CLIENTE (UNC)' : CL[c0].t, r.servicio || '', r.cuenta || '', r.medidor || '', r.marca || '', num(r.lectura), f ? f.clase || '' : r.actividad || '', r.tipo === 'UNC' ? r.material || '' : '', r.direccion || (f ? f.direccion : ''), r.lat, r.lon, r.prec == null ? null : Math.round(r.prec * 10) / 10, hzList(r).join(' / ') || r.hallazgo || '', r.obs || '', cd.placa || '', cd.placa === PLACA_NO ? cd.placaReal || '' : '', cd.capacidad || '', (cd.hallazgosCD || []).join(' / '), cd.obsCD || '', c === 2 ? r.cdReal || '' : '', c === 2 ? r.capReal || '' : '', c === 2 ? r.otReal || '' : '', f ? f.medidor : '', f ? f.marca : '', dif, f ? r.actividad || '' : '', f && f.clase && r.actividad ? (f.clase === r.actividad ? 'NO' : 'SI') : '']);
   });
   const ixCl = ['CLASIFICACION', 'TIPO_USUARIO'].map(c => COLS.indexOf(c)), dc = arr => arr.filter((_, i) => !ixCl.includes(i)).map(v => typeof v === 'string' ? v.toUpperCase() : v);
   const ixU = dc(COLS.slice(0, -5)).map((c, k) => k).filter(k => ['NRO_SERVICIO', 'NRO_CUENTA', 'NRO_MEDIDOR', 'MARCA_MEDIDOR', 'LECTURA_ENERGIA_ACTIVA'].includes(dc(COLS.slice(0, -5))[k])), du = arr => arr.filter((_, k) => !ixU.includes(k));
@@ -415,7 +415,8 @@ function cdFields(cd) {
   return `<div class="fld"><label class="req">Verificación de la placa</label><select data-cdf="placa">${opts(PLACAS, cd.placa, 'Selecciona…')}</select></div>
     <div class="fld${cd.placa === PLACA_NO ? '' : ' hidden'}" data-show="placaReal"><label class="req">Rótulo real del transformador</label><input type="text" data-cdf="placaReal" value="${esc(cd.placaReal || '')}" placeholder="XXXXTRX" style="text-transform:uppercase" autocomplete="off"></div>
     <div class="fld"><label class="req">Capacidad</label><select data-cdf="capacidad">${opts(KVA, cd.capacidad, 'Selecciona…').replace(/>(\d[\d.]*)<\/option>/g, '>$1 kVA</option>')}</select></div>
-    <div class="fld"><label class="req">Hallazgos del CD</label><div id="hzbox">${hzHTML(cd)}</div></div>`;
+    <div class="fld"><label class="req">Hallazgos del CD</label><div id="hzbox">${hzHTML(cd)}</div></div>
+    <div class="fld"><label>Observaciones</label><textarea data-cdf="obsCD" placeholder="OBSERVACIONES DEL CD…">${esc(cd.obsCD || '')}</textarea></div>`;
 }
 function viewSetup(cd) {
   return `<div class="card"><h2>Datos del CD ${esc(cd.id)}</h2>${cd.setup ? '' : `<div class="fld"><label class="req">N° de OT</label><input type="text" ${otAtt} data-cdf="ot" value="${esc(cd.ot)}" autocomplete="off"></div>`}${cdFields(cd)}<button class="btn pri full" id="btnSetup" data-act="setup-ok"${setupOk(cd) ? '' : ' disabled'}>Continuar</button></div>${balanceHTML(cd)}${FOOT}`;
@@ -461,6 +462,7 @@ function buildObs(cd) {
   const p = [`INST.BT.BARR.VCT ORDEN ${cd.ot || '(SIN OT)'} PARA VINCULACIÓN DE CUENTAS AL CD: ${cd.id}, EJECUTAR ACTUALIZACIÓN DEL VÍNCULO CLIENTE-TRANSFORMADOR Y ACTUALIZACIÓN DE ACTIVIDAD ECONÓMICA DE CLIENTES DE ACUERDO CON FICHA ENTREGADA.`,
     placaTxt ? placaTxt + '.' : '', cd.capacidad ? `CAPACIDAD DEL TRANSFORMADOR: ${cd.capacidad} kVA.` : '',
     hzt.length ? `HALLAZGOS DEL TRANSFORMADOR: ${hzt.join(', ')}.` : 'SIN HALLAZGOS EN EL TRANSFORMADOR.',
+    U(cd.obsCD) ? `OBSERVACIONES DEL TRANSFORMADOR: ${U(cd.obsCD).replace(/[.\s]+$/, '')}.` : '',
     `SE VERIFICAN ${st.visit} DE ${st.total} CLIENTES DE LA FICHA${st.pend ? ` (${st.pend} SIN VISITAR)` : ''}.`,
     st.t1 ? `${st.t1} CLIENTE${st.t1 > 1 ? 'S' : ''} DE LA FICHA SE CONFIRMA${st.t1 > 1 ? 'N' : ''} VINCULADO${st.t1 > 1 ? 'S' : ''} A ESTE CD.` : '',
     otros.length ? `SE REQUIERE ACTUALIZAR EL VÍNCULO DE ${otros.length} CLIENTE${otros.length > 1 ? 'S' : ''} VINCULADO${otros.length > 1 ? 'S' : ''} EN TERRENO A OTRO${otros.length > 1 ? 'S' : ''} CD: ${[...grupos.values()].reduce((a, g) => { const e = a.find(y => y.cd === g.cd); if (e) e.n += g.xs.length; else a.push({ cd: g.cd, n: g.xs.length }); return a; }, []).map(y => `${y.n} A CD ${y.cd}`).join(', ')}.` : '',
