@@ -1,6 +1,6 @@
 /* GS VCT — Reporte de novedades Vínculo Cliente – Transformador (PWA offline). Desarrollado por Heidi Díaz */
 'use strict';
-const VER = '1.14.0';
+const VER = '1.14.1';
 const normCd = v => { const x = String(v || '').toUpperCase().replace(/\s+/g, ''); if (!x) return ''; if (/TR\d+$/.test(x)) return x; if (/T(R)?$/.test(x)) return x.replace(/T(R)?$/, 'TR1'); if (/T(\d+)$/.test(x)) return x.replace(/T(\d+)$/, 'TR$1'); if (/^[A-Z]?\d+$/.test(x)) return x + 'TR1'; return x; };
 const PLACA_NO = 'LA PLACA NO CORRESPONDE CON EL ROTULO DE LA OT';
 const OT_LEN = 10;
@@ -366,7 +366,7 @@ function viewReg(cd) {
     <div class="fld"><label>Observación</label><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><textarea data-f="obs" placeholder="OBSERVACIÓN…">${esc(f.obs)}</textarea><button type="button" class="btn mic" data-act="dictar" aria-label="Dictar">${ic('mic')}</button></div></div>
     <div id="errs"></div>
     <div class="row" style="margin-top:8px"><button class="btn full" data-act="cancelar" style="flex:0 0 36%">${f.id ? 'Cancelar' : 'Limpiar'}</button><button class="btn pri" id="btnSave" data-act="guardar">${f.id ? 'Guardar cambios' : 'Guardar'}</button></div>
-    ${f.id ? '<div style="margin-top:10px"><button class="btn bad sm" data-act="borrar-reg">Eliminar este registro</button></div>' : ''}
+    ${f.id ? '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="forms">Reportar en Forms</button><button class="btn bad sm" data-act="borrar-reg">Eliminar este registro</button></div>' : ''}
   </div>${FOOT}`;
 }
 function geoHTML(f) {
@@ -638,6 +638,22 @@ function geoStart() {
   const el = $('#geo'); if (el) el.innerHTML = geoHTML(S.form);
 }
 
+// ---------- reporte en Microsoft Forms (ficha para copiar) ----------
+const FORMS_URL = 'https://forms.cloud.microsoft/e/LkRZS4xRmp';
+let FM = [];
+function formsModal(cd, id) {
+  const r = cd.registros.find(x => x.id === id); if (!r) return;
+  const unc = r.tipo === 'UNC', m = unc ? { i: null } : matchFicha(cd, r), c = clasif(cd, r, m), otro = (c === 2 || c === 0) && r.cdReal;
+  const dir = r.direccion || (m.i != null ? cd.ficha[m.i].direccion : '');
+  const v = x => x == null ? '' : String(x);
+  FM = [['Contrato', 'APPLUS NORCONTROL'], ['Orden de trabajo', otro && r.otReal ? r.otReal : cd.ot], ['Nombre de quien diligencia', r.tecnico || cfg.usuario || ''], ['Tipo de usuario', unc ? 'USUARIO NO CLIENTE' : 'CLIENTE CON NUMERO DE CUENTA']];
+  if (unc) FM.push(['Dirección', dir]); else FM.push(['Cuenta', r.cuenta], ['Servicio eléctrico', r.servicio], ['Medidor', r.medidor], ['Lectura de energía activa', r.lectura]);
+  FM.push(['Actividad económica', r.actividad], ['Rótulo del transformador', otro ? normCd(r.cdReal) : cd.id], ['Estado de la placa', cd.placa]);
+  FM = FM.map(([l, x]) => [l, v(x).trim().toUpperCase()]);
+  const box = document.createElement('div'); box.className = 'modal'; box.id = 'fmModal';
+  box.innerHTML = `<div class="box"><h3>Reportar en Forms</h3>${FM.map(([l, x], i) => `<div class="card" style="padding:10px 12px;margin:0 0 8px"><div class="row" style="flex-wrap:nowrap;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div style="font-size:12px;color:var(--mut)">${esc(l)}</div><div style="font-weight:600;word-break:break-word">${esc(x) || '—'}</div></div><button class="btn sm" data-act="forms-cp" data-i="${i}"${x ? '' : ' disabled'}>Copiar</button></div></div>`).join('')}<div class="row" style="margin-top:6px"><button class="btn full" data-act="forms-x" style="flex:0 0 36%">Cerrar</button><button class="btn pri" data-act="forms-open">Abrir formulario</button></div></div>`;
+  document.body.appendChild(box);
+}
 // ---------- dictado por voz ----------
 let REC = null;
 function dictar() {
@@ -710,6 +726,10 @@ document.addEventListener('click', async ev => {
     case 'sinsis': { const f = S.form; f.sinSis = !f.sinSis; if (f.sinSis) { f.servicio = ''; f.cuenta = ''; document.querySelectorAll('[data-f="servicio"],[data-f="cuenta"]').forEach(i => i.value = ''); } return updateDerived(); }
     case 'geo': return geoStart();
     case 'dictar': return dictar();
+    case 'forms': return formsModal(cd, S.form && S.form.id);
+    case 'forms-x': { const b = $('#fmModal'); if (b) b.remove(); return; }
+    case 'forms-cp': { const x = FM[+t.dataset.i]; if (!x) return; return toast(await copiarTxt(x[1]) ? `${x[0]} copiado` : 'No se pudo copiar'); }
+    case 'forms-open': return void window.open(FORMS_URL, '_blank', 'noopener');
     case 'hz': return hzAdd(cd, t.dataset.v);
     case 'hzf': return hzfToggle(t.dataset.v);
     case 'setup-ok': if (!setupOk(cd)) return toast('Completa placa, capacidad y hallazgos'); const prim = !cd.setup; cd.setup = true; S.edSetup = false; await saveCD(cd); if (prim) S.tab = 'lista'; return render();
